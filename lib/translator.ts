@@ -28,7 +28,6 @@ const loadStyleGuide = (): string => {
   );
 };
 
-const PROMPTS = loadPromptsFile();
 const DE_STYLE_GUIDE = loadStyleGuide();
 
 const LANG_LABEL: Record<Exclude<LangCode, 'en'>, string> = {
@@ -54,8 +53,11 @@ const buildSystemPrompt = (
   // When rulesOverride is supplied (e.g. by /api/prompt-preview), treat it as
   // the full rule set — caller is responsible for already merging general+lang
   // if they want to. Default path auto-merges: general first, then language.
-  const generalRules = rulesOverride ? [] : PROMPTS.general?.specialRules ?? [];
-  const langRules = rulesOverride ?? PROMPTS[target]?.specialRules ?? [];
+  // Read prompts.json per call so edits (e.g. via the Prompts screen) take effect
+  // without a server restart. Cheap (a few KB) and keeps the cached prompt correct.
+  const prompts = loadPromptsFile();
+  const generalRules = rulesOverride ? [] : prompts.general?.specialRules ?? [];
+  const langRules = rulesOverride ?? prompts[target]?.specialRules ?? [];
 
   const generalBlock = rulesOverride
     ? ''

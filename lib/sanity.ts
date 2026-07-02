@@ -68,6 +68,7 @@ export type SanityMutation =
         id: string;
         set?: Record<string, unknown>;
         setIfMissing?: Record<string, unknown>;
+        unset?: string[];
         insert?: { before?: string; after?: string; replace?: string; items: unknown[] };
       };
     }

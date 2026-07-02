@@ -5,6 +5,7 @@ import {
   type SanityTypeConfig,
 } from './translatable-fields';
 import type { TranslationItem } from './translator';
+import { deterministicTitle } from './title-transform';
 
 // `_type` of the value object inside each internationalized-array field, by
 // field kind. Required when inserting a brand-new language item.
@@ -37,6 +38,9 @@ export interface CollectedItem extends TranslationItem {
   // Whether a `[_key=="<target>"]` item already exists in this field's array.
   // True → set the existing item's `.value`; false → insert a new lang item.
   targetExists: boolean;
+  // True for the product/uberProduct title field, where the target value is
+  // generated deterministically (see deterministicTitle) instead of the model's.
+  isTitle?: boolean;
 }
 
 export interface PortableTextSpan {
@@ -129,12 +133,18 @@ export const collectItems = (
     const en = row[aliasFor(f.path, 'en')];
     const tg = row[aliasFor(f.path, target)];
     if (isPresent(en) && (force || isMissing(tg))) {
+      // The product/uberProduct title is generated deterministically (see
+      // buildPatchSets) rather than translated by the model.
+      const isTitle =
+        (config.uiType === 'product' || config.uiType === 'uberProduct') &&
+        f.path === (config.titleField ?? 'title');
       items.push({
         key: f.path,
         kind: f.kind as 'string' | 'text',
         source: en,
         patchPath: f.path,
         targetExists: hasTargetKey(row[keysAlias(f.path)], target),
+        isTitle,
       });
     }
   }
@@ -220,10 +230,21 @@ export const buildPatchSets = (
 
   for (const item of items) {
     if (portableTextItemKeys.has(item.key)) continue;
-    const value = translations[item.key];
-    if (typeof value !== 'string') {
-      missingFromResponse.push(item.key);
-      continue;
+    let value: string | undefined;
+    // Product titles are generated in code (deterministic, variant-consistent),
+    // overriding the model. Falls back to the model translation when the
+    // transform can't identify the type noun (returns null).
+    if (item.isTitle && typeof item.source === 'string') {
+      const det = deterministicTitle(item.source, target);
+      if (det !== null) value = det;
+    }
+    if (value === undefined) {
+      const translated = translations[item.key];
+      if (typeof translated !== 'string') {
+        missingFromResponse.push(item.key);
+        continue;
+      }
+      value = translated;
     }
     if (item.targetExists) {
       sets[`${item.patchPath}[_key=="${target}"].value`] = value;
@@ -252,9 +273,16 @@ export const buildPatchSets = (
 
 // Build the Sanity patch mutations for one document from a buildPatchSets
 // result. Existing-item updates collapse into a single `set` patch; each
-// missing language item becomes its own append (`setIfMissing` guards the array
-// in the rare case the whole field is absent, then `insert` after the last
-// element). All mutations target the same doc and apply in one transaction.
+// missing language item becomes its own idempotent upsert.
+//
+// The insert is idempotent by design: `setIfMissing` guards the array when the
+// whole field is absent, `unset` removes any pre-existing item for this exact
+// language key, then `insert` appends the fresh value. Sanity applies unset
+// before insert within one patch, so the array always converges to exactly one
+// item per key — even if a stale/duplicate item already exists (e.g. a
+// concurrent or repeated translate run that read the doc before this write
+// landed). This closes the duplicate-`_key` class of bug at the source.
+// All mutations target the same doc and apply in one transaction.
 export const buildMutations = (
   id: string,
   sets: Record<string, unknown>,
@@ -269,6 +297,7 @@ export const buildMutations = (
       patch: {
         id,
         setIfMissing: { [ins.fieldPath]: [] },
+        unset: [`${ins.fieldPath}[_key=="${ins.item._key}"]`],
         insert: { after: `${ins.fieldPath}[-1]`, items: [ins.item] },
       },
     });
