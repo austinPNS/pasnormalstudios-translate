@@ -306,6 +306,15 @@ a { color: inherit; text-decoration: none; }
 
 .toolbar .spacer { flex: 1; }
 
+.toolbar .quick-select { display: flex; align-items: center; gap: 6px; }
+.toolbar .quick-select .qs-label {
+  font-size: 11.5px;
+  color: var(--ink-4);
+  font-family: var(--mono);
+  white-space: nowrap;
+  margin-right: 2px;
+}
+
 /* ============== Free text ============== */
 .free-text-shell {
   min-width: 0;
