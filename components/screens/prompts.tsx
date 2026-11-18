@@ -8,7 +8,13 @@ import {
   type FreeTextTranslateResponse,
 } from "@/lib/client-storage";
 import { LANGS, PROMPTS } from "@/lib/data";
-import type { DocRecord, LangCode, PromptEntry, PromptsMap } from "@/lib/types";
+import type {
+  DocRecord,
+  LangCode,
+  PromptEntry,
+  PromptsMap,
+  TranslationMode,
+} from "@/lib/types";
 import { IcCheck, IcPlay, IcPlus, IcX } from "../icons";
 import { LangChip } from "../primitives";
 
@@ -24,6 +30,7 @@ interface Props {
 
 export const PromptsScreen = ({ docs }: Props) => {
   const [active, setActive] = useState<ActiveKey>("de");
+  const [mode, setMode] = useState<TranslationMode>("product");
   const [prompt, setPrompt] = useState<PromptsMap>(() => ({ ...PROMPTS }));
   const [saved, setSaved] = useState<PromptsMap>(() => ({ ...PROMPTS }));
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -66,9 +73,12 @@ export const PromptsScreen = ({ docs }: Props) => {
   // specialRules is stored on disk as string[] (one rule per item, preserving
   // blank-string separators). The editor uses a single textarea where each
   // line = one rule; we join/split on '\n' to round-trip.
-  const rulesText = p.specialRules.join("\n");
-  const setRulesText = (text: string) =>
-    update("specialRules", text.split("\n"));
+  // `mode` picks which list the editor shows: the base rules or the campaign
+  // layer that is stacked on top of them for marketing copy.
+  const rulesField = mode === "campaign" ? "campaignRules" : "specialRules";
+  const rules: string[] = p[rulesField] ?? [];
+  const rulesText = rules.join("\n");
+  const setRulesText = (text: string) => update(rulesField, text.split("\n"));
 
   const dirty = JSON.stringify(prompt) !== JSON.stringify(saved);
 
@@ -93,7 +103,7 @@ export const PromptsScreen = ({ docs }: Props) => {
   useEffect(() => {
     setPreviewResult(null);
     setPreviewError(null);
-  }, [active]);
+  }, [active, mode]);
 
   const onRunPreview = async () => {
     if (!isTargetLang(active)) return;
@@ -108,7 +118,17 @@ export const PromptsScreen = ({ docs }: Props) => {
       const generalRules = prompt.general?.specialRules ?? [];
       const langRules = prompt[active]?.specialRules ?? [];
       const merged = [...generalRules, ...langRules];
-      const result = await previewPromptTranslate(trimmed, active, merged);
+      const campaignMerged = [
+        ...(prompt.general?.campaignRules ?? []),
+        ...(prompt[active]?.campaignRules ?? []),
+      ];
+      const result = await previewPromptTranslate(
+        trimmed,
+        active,
+        merged,
+        mode,
+        mode === "campaign" ? campaignMerged : undefined,
+      );
       setPreviewResult(result);
     } catch (e) {
       setPreviewError(e instanceof Error ? e.message : "Preview failed");
@@ -175,6 +195,20 @@ export const PromptsScreen = ({ docs }: Props) => {
             </div>
           </div>
           <div style={{ flex: 1 }} />
+          <div className="seg" style={{ marginRight: 12 }}>
+            <button
+              className={mode === "product" ? "on" : ""}
+              onClick={() => setMode("product")}
+            >
+              Product rules
+            </button>
+            <button
+              className={mode === "campaign" ? "on" : ""}
+              onClick={() => setMode("campaign")}
+            >
+              Campaign rules
+            </button>
+          </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <span
               style={{
@@ -216,7 +250,9 @@ export const PromptsScreen = ({ docs }: Props) => {
               className="section-label"
               style={{ display: "flex", alignItems: "center", gap: 10 }}
             >
-              <span>Special rules</span>
+              <span>
+                {mode === "campaign" ? "Campaign rules" : "Special rules"}
+              </span>
               <span
                 style={{
                   fontSize: 10.5,
@@ -226,9 +262,11 @@ export const PromptsScreen = ({ docs }: Props) => {
                   letterSpacing: 0,
                 }}
               >
-                {p.specialRules.length} rule
-                {p.specialRules.length === 1 ? "" : "s"} · one per line · blank
-                lines are preserved
+                {rules.length} rule
+                {rules.length === 1 ? "" : "s"} · one per line · blank lines
+                are preserved
+                {mode === "campaign" &&
+                  " · added on top of the product rules in Campaign mode; overrides them on conflict"}
               </span>
             </div>
             <textarea
@@ -243,8 +281,10 @@ export const PromptsScreen = ({ docs }: Props) => {
                 lineHeight: 1.55,
               }}
               placeholder={
-                p.specialRules.length === 0
-                  ? lang
+                rules.length === 0
+                  ? mode === "campaign"
+                    ? `No campaign rules yet. Add one rule per line — e.g.\n- Keep parallel headlines in the same grammatical pattern.\n- EXAMPLE: "Gifts for The Racer" → "…"`
+                    : lang
                     ? `No rules yet for ${lang.label}. Add one rule per line — e.g.\nTARGET LANGUAGE: ${lang.label}.\n- Keep brand and collection names in English.`
                     : `No general rules yet. Add one rule per line — e.g.\nCYCLING APPAREL CONTEXT: …\n- Never translate brand or collection names.`
                   : undefined
@@ -260,14 +300,14 @@ export const PromptsScreen = ({ docs }: Props) => {
             >
               <button
                 className="btn sm ghost"
-                onClick={() => update("specialRules", [...p.specialRules, ""])}
+                onClick={() => update(rulesField, [...rules, ""])}
               >
                 <IcPlus size={11} /> Append blank line
               </button>
               <button
                 className="btn sm ghost"
-                onClick={() => update("specialRules", [])}
-                disabled={p.specialRules.length === 0}
+                onClick={() => update(rulesField, [])}
+                disabled={rules.length === 0}
               >
                 <IcX size={11} /> Clear all
               </button>
@@ -281,8 +321,9 @@ export const PromptsScreen = ({ docs }: Props) => {
                 style={{ fontSize: 12, color: "var(--ink-3)", marginBottom: 10 }}
               >
                 Paste any English text to test the rules currently in the editor.
-                Uses your unsaved edits (General + {active.toUpperCase()})
-                merged - does not write to Sanity.
+                Uses your unsaved edits (General + {active.toUpperCase()}
+                {mode === "campaign" ? " + campaign rules" : ""}) merged - does
+                not write to Sanity.
               </div>
 
               <div className="preview-card">

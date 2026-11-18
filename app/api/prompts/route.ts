@@ -10,9 +10,11 @@ const KEYS = ['general', 'de', 'fr', 'it'] as const;
 const isPromptEntry = (v: unknown): v is PromptEntry => {
   if (!v || typeof v !== 'object') return false;
   const r = v as Record<string, unknown>;
+  const isStrings = (x: unknown) =>
+    Array.isArray(x) && x.every((y) => typeof y === 'string');
   return (
-    Array.isArray(r.specialRules) &&
-    r.specialRules.every((x) => typeof x === 'string')
+    isStrings(r.specialRules) &&
+    (r.campaignRules === undefined || isStrings(r.campaignRules))
   );
 };
 

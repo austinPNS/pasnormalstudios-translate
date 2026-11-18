@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { translate, TranslatorError } from '@/lib/translator';
 import { isTarget } from '@/lib/translate-helpers';
-import type { LangCode } from '@/lib/types';
+import type { LangCode, TranslationMode } from '@/lib/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ export const maxDuration = 60;
 const FREE_TEXT_KEY = 'free-text';
 
 export async function POST(req: Request) {
-  let body: { text?: unknown; target?: unknown };
+  let body: { text?: unknown; target?: unknown; mode?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -25,12 +25,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'target must be de|fr|it' }, { status: 400 });
   }
   const target = body.target as Exclude<LangCode, 'en'>;
+  const mode: TranslationMode = body.mode === 'campaign' ? 'campaign' : 'product';
 
   try {
     const result = await translate(
       [{ key: FREE_TEXT_KEY, kind: 'text', source: text }],
       target,
-      { withNotes: true }
+      { withNotes: true, mode }
     );
     const translation = result.translations[FREE_TEXT_KEY];
     if (typeof translation !== 'string') {
