@@ -1,6 +1,7 @@
 import {
   SANITY_TYPES,
   aliasFor,
+  enTypeAlias,
   keysAlias,
   type SanityTypeConfig,
 } from './translatable-fields';
@@ -38,6 +39,9 @@ export interface CollectedItem extends TranslationItem {
   // Whether a `[_key=="<target>"]` item already exists in this field's array.
   // True → set the existing item's `.value`; false → insert a new lang item.
   targetExists: boolean;
+  // `_type` of the EN item in this i18n array. New language items copy it so
+  // they match the schema (falls back to I18N_VALUE_TYPE[kind] when absent).
+  valueType?: string;
   // True for the product/uberProduct title field, where the target value is
   // generated deterministically (see deterministicTitle) instead of the model's.
   isTitle?: boolean;
@@ -62,11 +66,15 @@ export interface PortableTextField {
   fieldPath: string;
   enBlocks: PortableTextBlock[];
   targetExists: boolean;
+  valueType?: string;
 }
 
 // Does the projected key-list for a field contain an item for `target`?
 const hasTargetKey = (keys: unknown, target: string): boolean =>
   Array.isArray(keys) && keys.includes(target);
+
+const asType = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.length > 0 ? v : undefined;
 
 const isMissing = (target: unknown): boolean =>
   target === null || target === undefined || (typeof target === 'string' && target.trim() === '');
@@ -107,7 +115,12 @@ export const collectItems = (
       if (!isPortableTextPresent(en)) continue;
       if (!force && !isPortableTextMissing(tg)) continue;
       const targetExists = hasTargetKey(row[keysAlias(f.path)], target);
-      portableTextFields.push({ fieldPath: f.path, enBlocks: en, targetExists });
+      portableTextFields.push({
+        fieldPath: f.path,
+        enBlocks: en,
+        targetExists,
+        valueType: asType(row[enTypeAlias(f.path)]),
+      });
       for (const block of en) {
         if (!block || typeof block !== 'object') continue;
         const b = block as PortableTextBlock;
@@ -144,6 +157,7 @@ export const collectItems = (
         source: en,
         patchPath: f.path,
         targetExists: hasTargetKey(row[keysAlias(f.path)], target),
+        valueType: asType(row[enTypeAlias(f.path)]),
         isTitle,
       });
     }
@@ -168,6 +182,7 @@ export const collectItems = (
             source: en,
             patchPath: `${group.path}[_key=="${key}"].${sub.path}`,
             targetExists: hasTargetKey(item[keysAlias(sub.path)], target),
+            valueType: asType(item[enTypeAlias(sub.path)]),
           });
         }
       }
@@ -251,7 +266,11 @@ export const buildPatchSets = (
     } else {
       inserts.push({
         fieldPath: item.patchPath,
-        item: { _key: target, _type: I18N_VALUE_TYPE[item.kind], value },
+        item: {
+          _key: target,
+          _type: item.valueType ?? I18N_VALUE_TYPE[item.kind],
+          value,
+        },
       });
     }
   }
@@ -263,7 +282,11 @@ export const buildPatchSets = (
     } else {
       inserts.push({
         fieldPath: pt.fieldPath,
-        item: { _key: target, _type: I18N_VALUE_TYPE.portableText, value: blocks },
+        item: {
+          _key: target,
+          _type: pt.valueType ?? I18N_VALUE_TYPE.portableText,
+          value: blocks,
+        },
       });
     }
   }
