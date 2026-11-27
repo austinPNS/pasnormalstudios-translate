@@ -1,4 +1,4 @@
-import type { DocType, LangCode } from './types';
+import type { DocType, LangCode, TranslationMode } from './types';
 
 export type FieldKind = 'string' | 'text' | 'portableText';
 
@@ -54,6 +54,10 @@ export interface SanityTypeConfig {
   // Field used as the human-readable doc title (defaults to 'title'). Hero docs,
   // for example, have no `title` — use `headerText` instead.
   titleField?: string;
+  // Prompt mode used when translating this type. 'campaign' layers the
+  // per-language campaign rules on top (marketing copy: heroes, pages).
+  // Defaults to 'product'.
+  mode?: TranslationMode;
   // Filter expression appended to the list-query WHERE clause. Use a function
   // when the value depends on the current time (e.g. "created this year").
   filter: string | (() => string);
@@ -169,6 +173,7 @@ export const SANITY_TYPES: Record<string, SanityTypeConfig> = {
   },
   hero: {
     uiType: 'hero',
+    mode: 'campaign',
     fields: [
       { path: 'label', kind: 'string', group: 'Core' },
       { path: 'headerText', kind: 'string', group: 'Core' },

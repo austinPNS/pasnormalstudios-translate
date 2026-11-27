@@ -276,7 +276,8 @@ export async function POST(req: Request) {
           try {
             const tr = await translate(
               items.map(({ key, kind, source }) => ({ key, kind, source })),
-              p.target as Exclude<LangCode, 'en'>
+              p.target as Exclude<LangCode, 'en'>,
+              { mode: config.mode }
             );
             const { sets, inserts, missingFromResponse } = buildPatchSets(
               items,
