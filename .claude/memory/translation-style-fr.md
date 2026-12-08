@@ -11,23 +11,20 @@ type: reference
 > 2. `data/prompts.json` → `fr.specialRules` — official FR rules
 > 3. This style guide — locked terms and learned patterns from native review feedback
 
-## 1. Gender + Product Order — French Apparel Syntax
+## 1. Product titles — English order + Homme/Femme suffix (final rule, 2026-07-03)
 
-In FR, the **product type noun comes FIRST**, then collection/qualifier descriptors, then `Femme` or `Homme` as a suffix.
+Product and uberProduct titles keep the **English word order**; a `Men's` / `Women's` prefix becomes a `Homme` / `Femme` suffix. Titles without a gender prefix are identical to English. See [fr-title-rule.md](fr-title-rule.md) — titles are generated in code (`lib/title-transform.ts`), not by the model.
 
 | English | French |
 |---|---|
-| Women's Essential Jersey | Jersey Essential Femme |
-| Men's Essential Jersey | Jersey Essential Homme |
-| Men's Mechanism Pro Long Sleeve Jersey | Jersey Mechanism Pro Long Sleeve Homme |
-| Women's Mechanism Bibs | Bibs Mechanism Femme |
-| Women's Mechanism Stow Away Gilet | Gilet Mechanism Stow Away Femme |
+| Women's Essential Jersey | Essential Jersey Femme |
+| Men's Mechanism Pro Long Sleeve Jersey | Mechanism Pro Long Sleeve Jersey Homme |
+| Women's Mechanism Bibs | Mechanism Bibs Femme |
+| Off-Race Fleece Jacket | Off-Race Fleece Jacket |
 
-- **NOT** `Essential Jersey Femme` (English-order suffix — wrong)
-- **NOT** `Femme Essential Jersey` (German-style prefix — wrong)
-- The article (Le/La/Les) agrees with the **product type noun**, never the gender label
-  - `le Jersey ...`, `les Bibs ...`, `le Speedsuit ...`
-- Body text references can use the same pattern: `le Jersey Essential`, `la matière du Jersey Essential`
+- **NOT** `Jersey Essential Femme` (old type-first rule — retired)
+- **NOT** `Femme Essential Jersey` (German-style prefix)
+- In body prose (not titles), articles agree with the French type noun (`le maillot`, `le cuissard`, `la veste`), never with `Homme`/`Femme`.
 
 ## 2. Tone & Voice
 
