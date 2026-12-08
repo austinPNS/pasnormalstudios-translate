@@ -2,7 +2,7 @@ import 'server-only';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
-import type { LangCode } from './types';
+import type { LangCode, TranslationMode } from './types';
 import { PROTECTED_GLOSSARY } from './protected-terms';
 
 const MODEL = 'claude-opus-4-7';
@@ -13,7 +13,7 @@ if (!apiKey) {
 
 const client = new Anthropic({ apiKey: apiKey ?? '' });
 
-type PromptsFile = Record<string, { specialRules?: string[] }>;
+type PromptsFile = Record<string, { specialRules?: string[]; campaignRules?: string[] }>;
 
 const loadPromptsFile = (): PromptsFile => {
   const raw = readFileSync(join(process.cwd(), 'data', 'prompts.json'), 'utf8');
@@ -28,7 +28,6 @@ const loadStyleGuide = (): string => {
   );
 };
 
-const PROMPTS = loadPromptsFile();
 const DE_STYLE_GUIDE = loadStyleGuide();
 
 const LANG_LABEL: Record<Exclude<LangCode, 'en'>, string> = {
@@ -47,15 +46,20 @@ const renderRulesBlock = (rules: string[]): string =>
 
 const buildSystemPrompt = (
   target: Exclude<LangCode, 'en'>,
-  rulesOverride?: string[]
+  rulesOverride?: string[],
+  mode: TranslationMode = 'product',
+  campaignRulesOverride?: string[]
 ): string => {
   const protectedTerms = PROTECTED_GLOSSARY.map((g) => g.src).join(', ');
 
   // When rulesOverride is supplied (e.g. by /api/prompt-preview), treat it as
   // the full rule set — caller is responsible for already merging general+lang
   // if they want to. Default path auto-merges: general first, then language.
-  const generalRules = rulesOverride ? [] : PROMPTS.general?.specialRules ?? [];
-  const langRules = rulesOverride ?? PROMPTS[target]?.specialRules ?? [];
+  // Read prompts.json per call so edits (e.g. via the Prompts screen) take effect
+  // without a server restart. Cheap (a few KB) and keeps the cached prompt correct.
+  const prompts = loadPromptsFile();
+  const generalRules = rulesOverride ? [] : prompts.general?.specialRules ?? [];
+  const langRules = rulesOverride ?? prompts[target]?.specialRules ?? [];
 
   const generalBlock = rulesOverride
     ? ''
@@ -66,6 +70,25 @@ ${renderRulesBlock(generalRules)}
   const langBlockHeader = rulesOverride
     ? `## Special rules (PRIORITY 2)`
     : `## Special rules for ${LANG_LABEL[target]} (PRIORITY 2b)`;
+
+  // Campaign mode: extra layer for marketing copy (headlines, gift guides,
+  // banners). Same merge semantics as the special rules: override replaces
+  // general+lang campaign rules; default path merges general then language.
+  const campaignRules =
+    mode !== 'campaign'
+      ? []
+      : campaignRulesOverride ?? [
+          ...(prompts.general?.campaignRules ?? []),
+          ...(prompts[target]?.campaignRules ?? []),
+        ];
+  const campaignBlock =
+    mode === 'campaign'
+      ? `
+## Campaign copy mode (PRIORITY 2c — overrides 2a/2b and the style guide where they conflict; protected terms still win)
+The source is campaign / marketing copy (headlines, taglines, gift guides, banners, CTAs) — not product descriptions. Transcreate: write what a native ${LANG_LABEL[target]} copywriter at a premium brand would write for the same purpose. Rules aimed at product descriptions, product titles, or navigation labels do not apply unless they clearly fit.
+${renderRulesBlock(campaignRules)}
+`
+      : '';
 
   // The DE style guide only applies to DE. Other languages use the protected-term
   // list + special rules + a brief generic instruction.
@@ -89,7 +112,7 @@ ${protectedTerms}
 
 ${generalBlock}${langBlockHeader}
 ${renderRulesBlock(langRules)}
-${styleGuideBlock}
+${campaignBlock}${styleGuideBlock}
 ## Output format
 You will receive an array of items, each with a unique \`key\` and \`source\` text. Return an object with a \`translations\` array, one entry per input item, in the same order. Each entry has the same \`key\` and a \`translation\` field with the translated text. Do not skip items. Do not add commentary outside the JSON.
 
@@ -116,6 +139,8 @@ export interface TranslationResult {
 export interface TranslateOptions {
   withNotes?: boolean;
   specialRulesOverride?: string[];
+  mode?: TranslationMode;
+  campaignRulesOverride?: string[];
 }
 
 export class TranslatorError extends Error {}
@@ -137,7 +162,12 @@ export const translate = async (
     };
   }
 
-  const system = buildSystemPrompt(target, opts.specialRulesOverride);
+  const system = buildSystemPrompt(
+    target,
+    opts.specialRulesOverride,
+    opts.mode,
+    opts.campaignRulesOverride
+  );
   const userPayload = {
     items: items.map((i) => ({ key: i.key, kind: i.kind, source: i.source })),
   };

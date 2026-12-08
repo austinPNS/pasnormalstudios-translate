@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { translate, TranslatorError } from '@/lib/translator';
 import { isTarget } from '@/lib/translate-helpers';
-import type { LangCode } from '@/lib/types';
+import type { LangCode, TranslationMode } from '@/lib/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,13 @@ export const maxDuration = 60;
 const PREVIEW_KEY = 'preview';
 
 export async function POST(req: Request) {
-  let body: { text?: unknown; target?: unknown; specialRules?: unknown };
+  let body: {
+    text?: unknown;
+    target?: unknown;
+    specialRules?: unknown;
+    mode?: unknown;
+    campaignRules?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -35,12 +41,23 @@ export async function POST(req: Request) {
   }
   const target = body.target as Exclude<LangCode, 'en'>;
   const specialRules = body.specialRules;
+  const mode: TranslationMode = body.mode === 'campaign' ? 'campaign' : 'product';
+  const campaignRules =
+    Array.isArray(body.campaignRules) &&
+    body.campaignRules.every((r): r is string => typeof r === 'string')
+      ? body.campaignRules
+      : undefined;
 
   try {
     const result = await translate(
       [{ key: PREVIEW_KEY, kind: 'text', source: text }],
       target,
-      { withNotes: true, specialRulesOverride: specialRules }
+      {
+        withNotes: true,
+        specialRulesOverride: specialRules,
+        mode,
+        campaignRulesOverride: campaignRules,
+      }
     );
     const translation = result.translations[PREVIEW_KEY];
     if (typeof translation !== 'string') {

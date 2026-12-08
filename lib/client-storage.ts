@@ -1,4 +1,4 @@
-import type { DocRecord, GlossaryRow, LangCode, PromptsMap, SampleDoc } from './types';
+import type { DocRecord, GlossaryRow, LangCode, PromptsMap, SampleDoc, TranslationMode } from './types';
 
 export interface BulkTranslateDocResult {
   docId: string;
@@ -78,12 +78,13 @@ export interface FreeTextTranslateResponse {
 
 export const freeTextTranslate = async (
   text: string,
-  target: Exclude<LangCode, 'en'>
+  target: Exclude<LangCode, 'en'>,
+  mode: TranslationMode = 'product'
 ): Promise<FreeTextTranslateResponse> => {
   const res = await fetch('/api/free-text', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, target }),
+    body: JSON.stringify({ text, target, mode }),
   });
   if (!res.ok) {
     const err = await res.text();
@@ -95,12 +96,14 @@ export const freeTextTranslate = async (
 export const previewPromptTranslate = async (
   text: string,
   target: Exclude<LangCode, 'en'>,
-  specialRules: string[]
+  specialRules: string[],
+  mode: TranslationMode = 'product',
+  campaignRules?: string[]
 ): Promise<FreeTextTranslateResponse> => {
   const res = await fetch('/api/prompt-preview', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, target, specialRules }),
+    body: JSON.stringify({ text, target, specialRules, mode, campaignRules }),
   });
   if (!res.ok) {
     const err = await res.text();

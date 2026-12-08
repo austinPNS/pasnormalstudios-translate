@@ -73,7 +73,13 @@ export interface SampleDoc {
 
 export interface PromptEntry {
   specialRules: string[];
+  // Extra rules layered on top of specialRules when translating campaign /
+  // marketing copy (headlines, gift guides, banners). Override specialRules
+  // where they conflict.
+  campaignRules?: string[];
 }
+
+export type TranslationMode = 'product' | 'campaign';
 
 export type PromptKey = 'general' | Exclude<LangCode, 'en'>;
 export type PromptsMap = Partial<Record<PromptKey, PromptEntry>>;

@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  let body: { docId?: unknown; target?: unknown; retranslate?: unknown };
+  let body: { docId?: unknown; target?: unknown; retranslate?: unknown; dryRun?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -36,6 +36,8 @@ export async function POST(req: Request) {
   }
   const target = body.target as Target;
   const retranslate = body.retranslate === true;
+  // dryRun: translate and return the result without writing to Sanity.
+  const dryRun = body.dryRun === true;
 
   // Accept either bare or drafts-prefixed id from the client.
   const baseId = docId.startsWith('drafts.') ? docId.slice('drafts.'.length) : docId;
@@ -76,8 +78,23 @@ export async function POST(req: Request) {
     // 4. Translate
     const result = await translate(
       items.map(({ key, kind, source }) => ({ key, kind, source })),
-      target as Exclude<LangCode, 'en'>
+      target as Exclude<LangCode, 'en'>,
+      { mode: config.mode }
     );
+
+    if (dryRun) {
+      return NextResponse.json({
+        dryRun: true,
+        mode: config.mode ?? 'product',
+        docId: meta._id,
+        items: items.map((i) => ({
+          key: i.key,
+          source: i.source,
+          translation: result.translations[i.key] ?? null,
+        })),
+        usage: result.usage,
+      });
+    }
 
     // 5. Build patch sets (portable text reassembled per feedback rule #2).
     // Existing lang items are `set`; missing ones become array `insert`s.

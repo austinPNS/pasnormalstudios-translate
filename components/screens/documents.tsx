@@ -43,15 +43,7 @@ export const DocumentsScreen = ({ layout, docs, loading, error, onOpenDoc, onBul
   const [missingLang, setMissingLang] = useState<'all' | LangCode>('all');
   const targetLangs = LANGS.filter((l) => !l.source);
 
-  const toggle = (id: string) => {
-    const n = new Set(selected);
-    n.has(id) ? n.delete(id) : n.add(id);
-    setSelected(n);
-  };
-  const toggleAll = () => {
-    if (selected.size === docs.length) setSelected(new Set());
-    else setSelected(new Set(docs.map((d) => d.id)));
-  };
+  const BATCH = 60;
 
   const filtered = docs.filter((d) => {
     if (search && !d.title.toLowerCase().includes(search.toLowerCase())) return false;
@@ -63,6 +55,34 @@ export const DocumentsScreen = ({ layout, docs, loading, error, onOpenDoc, onBul
     // Narrowed view: this specific target is not yet started.
     return d.langs[missingLang].status === 'none';
   });
+
+  const toggle = (id: string) => {
+    const n = new Set(selected);
+    n.has(id) ? n.delete(id) : n.add(id);
+    setSelected(n);
+  };
+  // Select-all works on the *filtered* view (current type + missing filter),
+  // not the full doc set — so you never bulk-translate hidden rows.
+  const allFilteredOn = filtered.length > 0 && filtered.every((d) => selected.has(d.id));
+  const toggleAll = () => {
+    if (allFilteredOn) setSelected(new Set());
+    else setSelected(new Set(filtered.map((d) => d.id)));
+  };
+  // Add the next BATCH unselected docs from the filtered view, for batching
+  // large types into translate-able chunks.
+  const selectMore = () => {
+    const n = new Set(selected);
+    let added = 0;
+    for (const d of filtered) {
+      if (added >= BATCH) break;
+      if (!n.has(d.id)) {
+        n.add(d.id);
+        added += 1;
+      }
+    }
+    setSelected(n);
+  };
+  const remaining = filtered.filter((d) => !selected.has(d.id)).length;
 
   return (
     <>
@@ -112,6 +132,25 @@ export const DocumentsScreen = ({ layout, docs, loading, error, onOpenDoc, onBul
           />
         </div>
         <div className="spacer" />
+        <div className="quick-select">
+          <span className="qs-label">{filtered.length} shown</span>
+          <button
+            type="button"
+            className="btn"
+            onClick={toggleAll}
+            disabled={filtered.length === 0}
+          >
+            {allFilteredOn ? 'Deselect all' : 'Select all'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={selectMore}
+            disabled={remaining === 0}
+          >
+            +{Math.min(BATCH, remaining)}
+          </button>
+        </div>
       </div>
 
       {error && (

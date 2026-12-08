@@ -1,4 +1,4 @@
-import type { DocType, LangCode } from './types';
+import type { DocType, LangCode, TranslationMode } from './types';
 
 export type FieldKind = 'string' | 'text' | 'portableText';
 
@@ -54,6 +54,10 @@ export interface SanityTypeConfig {
   // Field used as the human-readable doc title (defaults to 'title'). Hero docs,
   // for example, have no `title` — use `headerText` instead.
   titleField?: string;
+  // Prompt mode used when translating this type. 'campaign' layers the
+  // per-language campaign rules on top (marketing copy: heroes, pages).
+  // Defaults to 'product'.
+  mode?: TranslationMode;
   // Filter expression appended to the list-query WHERE clause. Use a function
   // when the value depends on the current time (e.g. "created this year").
   filter: string | (() => string);
@@ -169,10 +173,13 @@ export const SANITY_TYPES: Record<string, SanityTypeConfig> = {
   },
   hero: {
     uiType: 'hero',
+    mode: 'campaign',
     fields: [
       { path: 'label', kind: 'string', group: 'Core' },
       { path: 'headerText', kind: 'string', group: 'Core' },
-      { path: 'byline', kind: 'text', group: 'Content' },
+      // Schema is internationalizedArrayString (not Text) — a mismatch here makes
+      // Studio reject the item and re-add the language → duplicate `_key`s.
+      { path: 'byline', kind: 'string', group: 'Content' },
     ],
     nestedArrays: [
       {
@@ -238,6 +245,11 @@ export const aliasFor = (path: string, lang: string): string =>
 // field (e.g. ["en", "de"]). Write logic uses this to decide set vs. insert.
 export const keysAlias = (path: string): string => aliasFor(path, 'keys');
 
+// Alias for the projected `_type` of the EN item of an i18n-array field (e.g.
+// "internationalizedArrayStringValue"). Inserted language items copy it so they
+// always match the schema, regardless of the `kind` configured here.
+export const enTypeAlias = (path: string): string => aliasFor(path, 'entype');
+
 // List endpoint: only needs counts for portable text — keeps payload small across many docs.
 export const buildListProjection = (fields: TranslatableField[]): string => {
   const lines: string[] = ['_id', '_updatedAt'];
@@ -265,6 +277,7 @@ const buildItemLines = (
       lines.push(`"${aliasFor(f.path, lang)}": ${f.path}[_key=="${lang}"][0].value`);
     }
     lines.push(`"${keysAlias(f.path)}": ${f.path}[]._key`);
+    lines.push(`"${enTypeAlias(f.path)}": ${f.path}[_key=="en"][0]._type`);
   }
   for (const group of nestedArrays ?? []) {
     const sub: string[] = ['_key', '_type'];
@@ -273,6 +286,7 @@ const buildItemLines = (
         sub.push(`"${aliasFor(s.path, lang)}": ${s.path}[_key=="${lang}"][0].value`);
       }
       sub.push(`"${keysAlias(s.path)}": ${s.path}[]._key`);
+      sub.push(`"${enTypeAlias(s.path)}": ${s.path}[_key=="en"][0]._type`);
     }
     lines.push(`"${group.path}": ${group.path}[]{ ${sub.join(', ')} }`);
   }

@@ -6,13 +6,14 @@ import { LangChip } from '../primitives';
 import { LANGS } from '@/lib/data';
 import { PROTECTED_GLOSSARY } from '@/lib/protected-terms';
 import { freeTextTranslate } from '@/lib/client-storage';
-import type { LangCode } from '@/lib/types';
+import type { LangCode, TranslationMode } from '@/lib/types';
 
 type TargetLang = Exclude<LangCode, 'en'>;
 
 export const FreeTextScreen = () => {
   const [sourceLang, setSourceLang] = useState<LangCode>('en');
   const [target, setTarget] = useState<TargetLang>('de');
+  const [mode, setMode] = useState<TranslationMode>('product');
   const [sourceText, setSourceText] = useState('');
   const [outputText, setOutputText] = useState('');
   const [notes, setNotes] = useState<string[]>([]);
@@ -62,7 +63,7 @@ export const FreeTextScreen = () => {
     }
     setLoading(true);
     try {
-      const result = await freeTextTranslate(trimmed, target);
+      const result = await freeTextTranslate(trimmed, target, mode);
       setOutputText(result.translation);
       setNotes(result.notes ?? []);
     } catch (err) {
@@ -122,6 +123,23 @@ export const FreeTextScreen = () => {
                 </option>
               ))}
             </select>
+          </div>
+          <span className="mini-label" style={{ marginLeft: 16 }}>Copy type</span>
+          <div className="seg">
+            <button
+              className={mode === 'product' ? 'on' : ''}
+              onClick={() => setMode('product')}
+              title="Product descriptions, titles, specs — standard rules"
+            >
+              Product
+            </button>
+            <button
+              className={mode === 'campaign' ? 'on' : ''}
+              onClick={() => setMode('campaign')}
+              title="Headlines, gift guides, banners — standard rules + campaign rules, transcreated"
+            >
+              Campaign
+            </button>
           </div>
         </div>
       </div>
@@ -242,6 +260,7 @@ export const FreeTextScreen = () => {
             </div>
             <div className="free-text-notes">
               <div>Uses the target language prompt profile as the base instruction set.</div>
+              <div>Campaign mode adds the campaign rules on top and adapts copy freely instead of translating line by line.</div>
               <div>Applies glossary protections before generating output.</div>
               <div>Keeps this flow separate from document-level translation jobs.</div>
             </div>
